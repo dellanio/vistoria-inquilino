@@ -1,0 +1,130 @@
+name: Android
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feat/vistoria-android']
+    tags: ['v*-teste.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.head_ref != 'feat/vistoria-android' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verificar wrapper e arquivos excluídos
+        run: |
+          echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          if git ls-files | grep -E '(^|/)([.](claude|agents|codex|impeccable|ai-memory)/|CLAUDE[.]md$|AGENTS[.]md$|[.]env$|.*[.](keystore|jks|pem|p12)$)'; then exit 1; fi
+      - name: Preparar SDK
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+      - name: Compilar, testar e verificar release
+        run: ./gradlew --no-daemon --continue --console=plain :app:testDebugUnitTest :app:assembleQa :app:assembleDebugAndroidTest :app:lintRelease
+      - name: Validar o APK e a assinatura de teste
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=app/build/outputs/apk/qa/app-qa.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -E '^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|launchable-activity)' "$RUNNER_TEMP/badging"
+          grep -q "package: name='br.com.conferirimovel.teste'" "$RUNNER_TEMP/badging"
+          grep -q "sdkVersion:'26'" "$RUNNER_TEMP/badging"
+          grep -q "targetSdkVersion:'37'" "$RUNNER_TEMP/badging"
+          if grep -Eq "application-debuggable|android.permission.(INTERNET|READ_MEDIA_IMAGES|ACCESS_FINE_LOCATION|MANAGE_EXTERNAL_STORAGE)" "$RUNNER_TEMP/badging"; then exit 1; fi
+          mkdir -p dist
+          cp "$apk" dist/vistoria-inquilino-teste.apk
+          cd dist
+          sha256sum vistoria-inquilino-teste.apk | tee vistoria-inquilino-teste.apk.sha256
+      - name: Disponibilizar APK assinado para teste
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: apk-de-teste
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Relatórios de teste e lint
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verificacao-android
+          path: app/build/reports/
+          retention-days: 7
+
+  device:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/vistoria-android')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['26', '37.0']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Conferir Gradle
+        run: echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+      - run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+      - name: Habilitar KVM no runner efêmero
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercitar o app e capturar os temas
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/verificar-emulador.sh
+      - name: Evidências do emulador
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: emulador-api-${{ matrix.api }}
+          path: |
+            app/build/reports/androidTests/
+            app/build/captures/
+          retention-days: 7
+
+  prerelease:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-teste.')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publicar a prévia com o arquivo verificado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-teste\.[0-9]+$ ]]
+          gh run download "$GITHUB_RUN_ID" --name apk-de-teste --dir pacote
+          cd pacote
+          sha256sum -c vistoria-inquilino-teste.apk.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GH_REPO" --verify-tag --prerelease \
+            --title "Conferir imóvel · $GITHUB_REF_NAME" \
+            --notes 'Versão de avaliação para Android 8.0 ou posterior. Baixe vistoria-inquilino-teste.apk. Use dados fictícios. As vistorias são armazenadas no aparelho. Guarde o ZIP antes de desinstalar. A chave de assinatura desta versão de teste é temporária e pode mudar no próximo build.' \
+            vistoria-inquilino-teste.apk vistoria-inquilino-teste.apk.sha256
