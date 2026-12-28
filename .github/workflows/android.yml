@@ -67,7 +67,7 @@ jobs:
           retention-days: 7
 
   device:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/vistoria-android')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/vistoria-android' || startsWith(github.ref, 'refs/tags/v')))
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -85,23 +85,46 @@ jobs:
           java-version: '17'
       - name: Conferir Gradle
         run: echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+      - name: Recuperar o APK assinado deste build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-de-teste
+          path: pacote
       - name: Adicionar ferramentas do SDK ao caminho
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Conferir suporte do avdmanager à API 37.0
+        if: matrix.api == '37.0'
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools"
+          major="$(sdkmanager --version | awk -F. '/^[0-9]+[.]/ {print $1; exit}')"
+          if [[ "$major" =~ ^[0-9]+$ ]] && (( major < 22 )); then
+            sdkmanager --install "cmdline-tools;22.0"
+            mv "$sdk/latest" "$RUNNER_TEMP/cmdline-tools-original"
+            ln -s "$sdk/22.0" "$sdk/latest"
+          fi
+          "$sdk/latest/bin/sdkmanager" --version
       - name: Habilitar KVM no runner efêmero
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exercitar o app e capturar os temas
+      - name: Instalar o APK de teste e capturar os temas
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          profile: ${{ matrix.api == '37.0' && 'pixel_2' || '' }}
+          ram-size: ${{ matrix.api == '37.0' && '4096M' || '2048M' }}
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-boot-timeout: 300
+          pre-emulator-launch-script: |
+            grep -E '^target=android-(26|37([.]0)?)$' "$ANDROID_AVD_HOME/test.ini"
+            adb start-server
           disable-animations: true
-          script: bash scripts/verificar-emulador.sh
+          script: bash scripts/verificar-emulador.sh pacote
       - name: Evidências do emulador
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -113,7 +136,7 @@ jobs:
           retention-days: 7
 
   prerelease:
-    needs: build
+    needs: [build, device]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-teste.')
     runs-on: ubuntu-24.04
     permissions:
@@ -127,10 +150,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-teste\.[0-9]+$ ]]
-          gh run download "$GITHUB_RUN_ID" --name apk-de-teste --dir pacote
+          gh run download "$GITHUB_RUN_ID" --repo "$GH_REPO" --name apk-de-teste --dir pacote
           cd pacote
           sha256sum -c vistoria-inquilino-teste.apk.sha256
           gh release create "$GITHUB_REF_NAME" --repo "$GH_REPO" --verify-tag --prerelease \
             --title "Conferir imóvel · $GITHUB_REF_NAME" \
-            --notes 'Versão de avaliação para Android 8.0 ou posterior. Baixe vistoria-inquilino-teste.apk. Use dados fictícios. As vistorias são armazenadas no aparelho. Guarde o ZIP antes de desinstalar. A chave de assinatura desta versão de teste é temporária e pode mudar no próximo build.' \
+            --notes 'Versão de avaliação para Android 8.0 ou posterior. Baixe vistoria-inquilino-teste.apk. O arquivo .sha256 permite conferir o download. Use dados fictícios. As vistorias são armazenadas no aparelho. Exporte o ZIP antes de desinstalar. Ele permite consultar os registros, sem restaurá-los no app. A chave de assinatura desta versão de teste é temporária e pode mudar no próximo build.' \
             vistoria-inquilino-teste.apk vistoria-inquilino-teste.apk.sha256

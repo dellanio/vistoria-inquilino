@@ -25,19 +25,19 @@ API mínima 26, alvo 37. PT-BR. Sem permissões de rede, galeria ou localizaçã
 ### 1. Regras e base de compilação
 
 - [ ] Escrever `ReportRulesTest.java` para datas inclusive 29/02, ressalva vazia, integridade, seleção de itens e mensagem. Confirmar falha antes de implementar.
-- [ ] Criar `ReportRules.java` com validação de prazo, seleção por tipo de documento, descrição de ressalva e hash de fluxo. Montar projeto Gradle com versões fixas.
-- [ ] Executar `./gradlew :app:testDebugUnitTest`. Aceitar somente com todos os testes verdes. Revisar arquivos privados antes de abrir o PR.
+- [x] Criar `ReportRules.java` com validação de prazo, seleção por tipo de documento, descrição de ressalva e hash de fluxo. Montar projeto Gradle com versões fixas.
+- [x] Executar `./gradlew :app:testDebugUnitTest`. Aceitar somente com todos os testes verdes. Revisar arquivos privados antes de abrir o PR.
 
 ### 2. Acervo e integridade
 
-- [ ] Escrever testes instrumentados em `InspectionTest.kt` para item pendente, reabertura, original alterado, PDF recebido e exclusão.
-- [ ] Implementar `Model.kt` e `Archive.kt`. Cada inspeção tem ID gerado internamente, anexos e edições de relatório. Validar tamanho antes de armazenar, preservar dados anteriores se uma cópia falhar.
+- [x] Escrever testes instrumentados em `InspectionTest.kt` para item pendente, reabertura, original alterado, PDF recebido e exclusão.
+- [x] Implementar `Model.kt` e `Archive.kt`. Cada inspeção tem ID gerado internamente, anexos e edições de relatório. Validar tamanho antes de armazenar, preservar dados anteriores se uma cópia falhar.
 - [ ] Exercitar em API 26 e 37. Conferir que não há perda de originais ao pausar e reabrir.
 
 ### 3. Relatórios e interface A
 
-- [ ] Testar que somente divergências entram no documento reduzido e que o arquivo emitido continua verificável após edição.
-- [ ] Criar `Reports.kt` com PDF paginado, assinaturas, histórico e ZIP. `InspectionViewModel.kt` coordena a gravação e os efeitos. `MainActivity.kt`, `Screens.kt` e `Camera.kt` implementam o percurso aprovado.
+- [x] Testar que somente divergências entram no documento reduzido e que o arquivo emitido continua verificável após edição.
+- [x] Criar `Reports.kt` com PDF paginado, assinaturas, histórico e ZIP. `InspectionViewModel.kt` coordena a gravação e os efeitos. `MainActivity.kt`, `Screens.kt` e `Camera.kt` implementam o percurso aprovado.
 - [ ] Conferir negativa de câmera, anexos, navegação de volta, tela estreita, rótulos, tema escuro e compartilhamento cancelado. Nenhum desses eventos declara recebimento.
 
 ### 4. Verificação para piloto
