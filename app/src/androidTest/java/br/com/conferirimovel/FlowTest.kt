@@ -1,8 +1,11 @@
 package br.com.conferirimovel
 
+import android.content.res.Configuration
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +23,26 @@ class FlowTest {
     private fun press(label: String) {
         waitText(label)
         rule.onNodeWithText(label).performScrollTo().performClick()
+    }
+
+    @Test fun statusBarMatchesThemeAfterRecreation() {
+        fun verifyStatusBar() {
+            waitText("Nova vistoria")
+            rule.waitUntil(10000) {
+                rule.onAllNodesWithText("Aguarde…").fetchSemanticsNodes().isEmpty()
+            }
+            rule.waitForIdle()
+            rule.activityRule.scenario.onActivity { activity ->
+                val nightMode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                val window = activity.window
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                assertEquals("Ícones escuros apenas no tema claro",
+                    nightMode != Configuration.UI_MODE_NIGHT_YES, controller.isAppearanceLightStatusBars)
+            }
+        }
+        verifyStatusBar()
+        rule.activityRule.scenario.recreate()
+        verifyStatusBar()
     }
 
     @Test fun invalidPastedDateIsNotSilentlyShortened() {

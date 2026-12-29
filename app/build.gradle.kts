@@ -11,7 +11,7 @@ android {
         applicationId = "br.com.conferirimovel"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
+        versionCode = 3
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -19,7 +19,7 @@ android {
         create("qa") {
             initWith(getByName("release"))
             applicationIdSuffix = ".teste"
-            versionNameSuffix = "-teste.2"
+            versionNameSuffix = "-teste.3"
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
