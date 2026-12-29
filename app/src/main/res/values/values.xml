@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Conferir imóvel</string>
+    <bool name="dark_status_icons">true</bool>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">@bool/dark_status_icons</item>
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#005242</item>
+    </style>
+    <color name="surface">#FCF9F3</color>
+</resources>
