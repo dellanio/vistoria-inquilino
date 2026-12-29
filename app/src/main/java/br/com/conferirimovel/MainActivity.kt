@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -32,13 +33,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { InspectionTheme { InspectionApp() } }
+        setContent {
+            val darkTheme = isSystemInDarkTheme()
+            // Reaplique o contraste depois de uma troca de tema ou quando a janela retomar o foco.
+            if (LocalWindowInfo.current.isWindowFocused) {
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .isAppearanceLightStatusBars = !darkTheme
+                }
+            }
+            InspectionTheme(darkTheme) { InspectionApp() }
+        }
     }
 }
 
 @Composable
-fun InspectionTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(
+fun InspectionTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    val colors = if (darkTheme) darkColorScheme(
         primary = Color(0xFF98DFC9), onPrimary = Color(0xFF00382E),
         background = Color(0xFF101916), surface = Color(0xFF101916),
         onSurface = Color(0xFFECF4EF), onBackground = Color(0xFFECF4EF),

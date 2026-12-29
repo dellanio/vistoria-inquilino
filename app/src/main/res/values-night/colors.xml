@@ -1,1 +1,4 @@
-<resources><color name="surface">#101916</color></resources>
+<resources>
+    <color name="surface">#101916</color>
+    <bool name="dark_status_icons">false</bool>
+</resources>
