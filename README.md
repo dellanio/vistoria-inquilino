@@ -1,6 +1,6 @@
 # Conferir imóvel
 
-Aplicativo Android para o inquilino registrar o estado do imóvel na entrada e preparar ressalvas a um laudo recebido. Versão de avaliação `0.1.0-teste.2`, em português do Brasil. Identificador de desenvolvimento `br.com.conferirimovel`.
+Aplicativo Android para o inquilino registrar o estado do imóvel na entrada e preparar ressalvas a um laudo recebido. Versão de avaliação `0.1.0-teste.3`, em português do Brasil. Identificador de desenvolvimento `br.com.conferirimovel`.
 
 ## Teste no Android
 
