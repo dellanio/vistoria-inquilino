@@ -192,4 +192,88 @@ class InspectionTest {
         image.recycle()
     }
 
+    @Test fun originalPhotosSurviveReloadAndExportInTwoRooms() {
+        val rooms = listOf("Quarto 1", "Quarto 2").map { Room(name = it) }
+        var current = inspection.copy(rooms = rooms)
+        val originals = mutableMapOf<String, ByteArray>()
+        for ((index, room) in rooms.withIndex()) {
+            val photos = (1..6).map { step ->
+                val file = archive.newPhoto(current)
+                val side = 48 + step
+                val bmp = Bitmap.createBitmap(if (index == 0) side else 80,
+                    if (index == 0) 80 else side, Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(android.graphics.Color.rgb(step * 30, 80, index * 120))
+                file.outputStream().use { assertTrue(bmp.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+                bmp.recycle()
+                originals[file.name] = file.readBytes()
+                archive.photo(file)
+            }
+            current = current.replace(room.items.first().copy(condition = Condition.WORN,
+                note = "Marca próxima à janela.", photos = photos))
+        }
+        archive.save(current)
+        val fresh = Archive(root)
+        val loaded = fresh.load().first.single()
+        assertEquals(current, loaded)
+        val zip = File(root, "duas-salas.zip")
+        zip.outputStream().use { fresh.zip(loaded, it) }
+        ZipFile(zip).use { z ->
+            assertEquals(12, originals.size)
+            for ((name, bytes) in originals) {
+                val entry = requireNotNull(z.getEntry("originais/$name"))
+                assertArrayEquals(bytes, z.getInputStream(entry).use { it.readBytes() })
+            }
+            val report = File(root, "com-fotos.pdf")
+            z.getInputStream(z.getEntry("vistoria.pdf")).use { src ->
+                report.outputStream().use { dest -> src.copyTo(dest) }
+            }
+            ParcelFileDescriptor.open(report, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { pdf ->
+                    assertTrue(pdf.pageCount > 1)
+                    for (page in 0 until pdf.pageCount) {
+                        pdf.openPage(page).use { assertTrue(it.width > 0 && it.height > 0) }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun oversizePdfKeepsPreviousReferenceAndLeavesNoPartialFile() {
+        val ref = archive.importPdf(inspection, "%PDF-1.6\n".byteInputStream())
+        val saved = archive.save(inspection.copy(source = ref))
+        val folder = File(root, inspection.id)
+        val before = folder.list()!!.toSet()
+        val tooLarge = object : java.io.InputStream() {
+            var remaining = 25 * 1024 * 1024 + 1
+            override fun read(): Int = if (remaining-- > 0) 0 else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0) return -1
+                val count = minOf(remaining, len)
+                b.fill(0, off, off + count)
+                if (remaining == 25 * 1024 * 1024 + 1) "%PDF-".toByteArray().copyInto(b, off)
+                remaining -= count
+                return count
+            }
+        }
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            archive.importPdf(saved, tooLarge)
+        }
+        assertTrue(failure.message.orEmpty().contains("25 MiB"))
+        assertEquals(before, folder.list()!!.toSet())
+        assertEquals(saved, Archive(root).load().first.single())
+        assertTrue(archive.verified(saved, ref).isFile)
+    }
+
+    @Test fun removedPhotoBlocksZipWithoutPartialOutput() {
+        val file = archive.newPhoto(inspection)
+        file.writeText("original sintético")
+        val ref = archive.photo(file)
+        val saved = archive.save(inspection.replace(inspection.items.first().copy(photos = listOf(ref))))
+        assertTrue(file.delete())
+        val bytes = java.io.ByteArrayOutputStream()
+        assertThrows(IOException::class.java) { archive.zip(saved, bytes) }
+        assertEquals(0, bytes.size())
+        assertEquals(saved, Archive(root).load().first.single())
+        assertFalse(File(root, saved.id).list()!!.any { it.endsWith(".part") })
+    }
 }
